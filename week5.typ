@@ -17,7 +17,7 @@
   #set text(size: .8em, weight: "light")
   Tavo Annus
 
-  Nov 24, 2025
+  Nov 24, 2026
 ]
 
 #slide[
@@ -266,4 +266,12 @@
   = Structured concurrency
 
   https://rust-lang.github.io/async-book/part-reference/structured.html
+]
+
+#slide[
+  = More on async
+  
+  https://tokio.rs/tokio/tutorial/async
+
+  https://www.youtube.com/watch?v=ThjvMReOXYM
 ]

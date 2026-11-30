@@ -7,7 +7,7 @@
 
  
   #text(size: 1.3em)[
-    *Windowing systems: Xorg and Wayland*
+    *Testing*
   ]
 
   ITS8020
@@ -17,113 +17,228 @@
   #set text(size: .8em, weight: "light")
   Tavo Annus
 
-  Dec 4, 2025
+  Dec 1, 2026
 ]
 
 #slide[
-  Windowing systems are not only about drawing stuff,
-  they also handle inputs/outputs and do lots of other stuff.
-]
+   = Why do we write (automated) tests?
 
-#new-section[
-  Xorg
+   - To find bugs
+   - To ensure stability
+   - To specify behavior
+   - To show usage
 ]
 
 #slide[
-  = Xorg
-  X.Org is a non-profit corporation chartered to research, develop, support, organize, administrate, standardize, promote, and defend a free and open accelerated graphics stack.
+  = Why NOT to write tests?
 
-  The most well known project is the X Window System and it's implementation the X.Org Server.
+  - Learn programming / understand system\*
+  - Produce code / show progress
+  - Create more work
+]
+
+#new-section[Example-based vs Property-based / fuzzy]
+
+#slide[
+  = Example based
+
+  ```rs
+  #[test]
+  fn test_reverse() {
+    let arr = [1, 2, 3];
+    let reversed = [3, 2, 1];
+    assert_eq!(reverse(arr), reversed);
+  }
+  ```
+  - Easy to write & debug
+  - May serve as example
+  - Very limited coverage (especially for unknown bugs)
+]
+
+#slide[
+  = Property based
+
+  ```rs
+  proptest! {
+    #[test]
+    fn test_double_reverse_idempotent(arr: [i32]) {
+      let reversed = reverse(reverse(arr));  
+      assert_eq!(reversed, arr);
+    }
+  }
+  ```
+  - Hard to write in practice
+  - Harder to read
+  - Rather high coverage & covers cases you didn't think about
+]
+
+#slide[
+  = What "properties" to test?
+  - Idempotence
+  - Panic freedom
+  - Invariants
+  - Round-trips
+  - Different paths, same result
+  - Comparison to simpler model
+]
+
+#slide[
+  = Example-based vs property-based
+
+  - Have some simple example-based tests
+  - Prefer property-based tests when meaningfully possible (this is not the place to flex maths skills)
+]
+
+#new-section[Where to write tests]
+
+#slide[
+  Tests should be concentrated to interfaces that we care about and and that do not change often.
+
+  _So what are these places?_
+]
+
+#slide[
+  ```rs
+  fn step() {
+    sense(); // Read and filter sensors
+    plan();  // Run SLAM
+    act();   // Send commands to actuators
+  } 
+
+  
+  fn step() {
+    sense(); // Read sensors
+    plan();  // Filter some sensors & run SLAM
+    act();   // Send commands to actuators
+  } 
+  ```
+]
+
+#slide[
+  We should only test publicly exposed interfaces that "third-party" developers are going to use.
+
+  #note[Third-party doesn't have to be external, but may be other person / team]
+]
+
+#slide[
+  = Examples
+  Where are these interfaces for:
+  - Web backend app?
+  - CLI tool?
+  - CV library?
+  - Linux kernel?
+]
+
+#slide[
+  = Unit tests
+
+  Sometimes there is a "key" algorithm within bigger system that can be tested separately.
+
+  For example, you may have your own timestamp handling in embedded application and you want to test that in isolation.
+
   #note[
-    Xorg, X11, X server etc. are often used to refer to same thing.
+    In ideal world there would be no such components as they could be extracted to their own libraries
   ]
 ]
 
 #slide[
-  Good guide for X11: https://www.x.org/wiki/guide/concepts/#index1h2
+  = GNU coreutils
+
+  https://github.com/coreutils/coreutils
+
+  And rust rewrite: https://github.com/uutils/coreutils
+  
+]
+
+#new-section[More on testing]
+
+#slide[
+  = Examples as tests
+
+  Examples can serve as basic example-based tests
+  
+  Use `cargo test --examples`
+
+  - Verifies examples actually work
+  - No need to duplicate same behavior to tests
 ]
 
 #slide[
-  = X Window System
-  - Client - Server model
-  - Clients tell what to draw, inputs, etc.
-  - Server communicates with kernel to draw, or forwards events
-  - Most commonly Unix sockets are used for IPC
-  - Other options are available as extensions
+  = Documentation tests
+
+  Documentation often contains code examples and they should also be tested
+
+  Use `cargo test --doc`
+
+  See: https://doc.rust-lang.org/rustdoc/write-documentation/documentation-tests.html
+]
+
+#slide[
+  = Benchmarks
+
+  For performance critical components
+  
+  Usually run every commit / nightly / weekly
+
+  See: https://github.com/rust-lang/rust-analyzer
+]
+
+#slide[
+  = Snapshot tests
+
+  Sometimes the requirements are not clear / easy to express.
+  For example, how should UI look like?
+
+  Snapshot tests take snapshot of your current state and compare it to previous version.
+
+  Developer has to accept all changes (if any).
+]
+
+#new-section[Where it usually goes wrong]
+
+#slide[
+  = Asserting too many things
+
+  If part of behavior is unspecified, you should not test it.
+
+  Example:
+  - Testing unstable sort algorithm to preserve original order
+  - Testing error messages\*
+
   #note[
-    Client and server can be confusing as server may be on you laptop (drawing graphics) while the client may be "on server" telling what to draw.
+    You should test what is stable, e.g. if you consider change in error text to be a braking change then you could/should test it.
   ]
 ]
 
 #slide[
-  #figure(
-    image("fig/x-architecture.webp")
-  )
-]
+  = Leaky abstractions
 
-#new-section[
-  Wayland
-]
+  It is often easier to go inside and assert that some other functions are called on "mocks".
+  Very common in OOP languages.
 
-#slide[
-  Wayland is a communication protocol that specifies the communication between a display server and its clients, as well as a C library implementation of that protocol.
-
-  #note[
-    The C library is only for protocol (messages)
-  ]
+  Usually it means:
+  - You either test internals, that shouldn't be tested
+  - Your API is more complex than it seems
 ]
 
 #slide[
-  = Wayland
-  - Throws away Xserver component - now compositor is the server
-  - Rendering is done in the app (render to buffer and tell the compositor to use that)
+  = TDD is mostly for dynamic typing / broken type systems
+  
+  Main idea is to write tests first to have quick feedback loop that is helpful for all other tasks.
 
-  See wire format #link("https://wayland.freedesktop.org/docs/html/ch04.html#sect-Protocol-Wire-Format")[here].
+  _How many tests to for `map` function (in Python)?_
 
-  #note[
-    DRI2 under X: direct rendering achieves the same rendering for X
-  ]
+  See what #link("https://github.com/python/cpython/blob/main/Lib/test/test_builtin.py#L1404")[Python] does.
 ]
 
 #slide[
-  #figure(
-    image("fig/wayland-architecture.webp")
-  )
-]
+  = TDD is mostly for dynamic typing / broken type systems
 
-#slide[
-  Good guide to wayland https://wayland.freedesktop.org/
-]
+  Types limit where we can go wrong, so there is less to test.
 
-#slide[
-  #figure(
-    image("fig/wayland-lies.webp")
-  )
-]
+  Also we cannot write tests before modelling logic with types.
 
-#slide[
-  = Mess with GPU drivers
-  Two competing protocols:
-  - GBM for Mesa (Intel/AMD)
-  - EGL for Nvidia
-]
+  _How many tests Rust has?_
 
-#new-section[Related topics]
-
-#slide[
-  = Clipboard
-  Wiki: https://en.wikipedia.org/wiki/Clipboard_(computing)
-
-  Wayland protocol: https://wayland.freedesktop.org/docs/html/ch04.html#sect-Protocol-data-sharing
-
-  Some options: https://wiki.archlinux.org/title/Clipboard
-
-  On PRIMARY selection: https://wiki.gnome.org/Initiatives/Wayland/PrimarySelection
-
-  Snooping: https://straysheep.dev/blog/2025/06/04/material-clipboard-flow-clipboard-snooping-x11-and-wayland/
-]
-
-#slide[
-  = Screenshot
-  Protocol: https://wayland.app/protocols/wlr-layer-shell-unstable-v1
+  See what #link("https://github.com/rust-lang/rust/blob/main/library/coretests/tests/iter/adapters/map.rs")[Rust] does
 ]

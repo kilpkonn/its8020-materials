@@ -17,7 +17,7 @@
   #set text(size: .8em, weight: "light")
   Tavo Annus
 
-  Nov 17, 2025
+  Nov 17, 2026
 ]
 
 #slide[
@@ -35,6 +35,14 @@
     The C ABI is "the oldest" ABI, dating back to C.
     The C ABI can be used from Rust through the use of `extern "C"`.
   ]
+]
+
+#slide[
+  = What is ABI
+
+  Comparing to other fields of engineering:
+  - Code is same as drawings/models - API for interfaces
+  - Binary is same as built item - ABI for interfaces
 ]
 
 #slide[
@@ -58,6 +66,8 @@
   = Why is a stable ABI a bad thing?
 
   It doesn't let you change it therefore you cannot improve it.
+
+  See #link("https://web.archive.org/web/20251228090001/outerproduct.net/boring/2021-05-07_abi-wrong.html")[Your ABI is Probably Wrong]
 ]
 
 #slide[
@@ -76,6 +86,19 @@
   ```
   #note[
     `repr(packed)` and `repr(align(n))` are modifiers on `repr(C)`.
+  ]
+]
+
+#slide[
+  = Data types
+  ```rs
+  #[repr(C)]
+  enum Foo {
+    A, B, C
+  }
+  ```
+  #note[
+    `repr(C)` is same as `repr(u*)` for fieldless enums.
   ]
   See https://doc.rust-lang.org/nomicon/other-reprs.html
 ]
