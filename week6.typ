@@ -242,3 +242,13 @@
 
   See what #link("https://github.com/rust-lang/rust/blob/main/library/coretests/tests/iter/adapters/map.rs")[Rust] does
 ]
+
+#slide[
+  = LLM to generate tests
+
+  Just to generate tests: pls no!
+
+  But they can be useful heuristic machines to find critical inputs when the input domain is large.
+  
+  E.g. they are a lot better at finding malicious inputs to your shell than just attempting random strings.
+]

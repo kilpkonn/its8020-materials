@@ -7,7 +7,7 @@
 
  
   #text(size: 1.3em)[
-    *Windowing systems: Xorg and Wayland*
+    *Docker case study*
   ]
 
   ITS8020
@@ -17,113 +17,170 @@
   #set text(size: .8em, weight: "light")
   Tavo Annus
 
-  Dec 4, 2025
+  Dec 15, 2026
 ]
 
 #slide[
-  Windowing systems are not only about drawing stuff,
-  they also handle inputs/outputs and do lots of other stuff.
-]
-
-#new-section[
-  Xorg
+  = System overview
+  Docker is not a single app, but uses many small applications.
+  - Docker CLI
+  - Docker daemon
+  - `containerd`
+  - `runc`
+  - And many other tools
 ]
 
 #slide[
-  = Xorg
-  X.Org is a non-profit corporation chartered to research, develop, support, organize, administrate, standardize, promote, and defend a free and open accelerated graphics stack.
-
-  The most well known project is the X Window System and it's implementation the X.Org Server.
+  = Docker CLI
+  Docker CLI is a light weight client to Docker daemon.
+  - Uses REST over `/var/run/docker.sock`
+  - Every command is API request + result printing
+  - CLI is open source and has many alternatives (Podman, buildx, docker-compose, etc.)
   #note[
-    Xorg, X11, X server etc. are often used to refer to same thing.
+    Try `curl --unix-socket /var/run/docker.sock http://localhost/images/json`
   ]
 ]
 
 #slide[
-  Good guide for X11: https://www.x.org/wiki/guide/concepts/#index1h2
+  = Docker daemon (`dockerd`)
+  Long running background process that manages entire life-cycle of containers/networks/images/volumes.
+
+  Daemon doesn't run the containers, but acts as a manager/orchestrator.
+
+  See #link("https://docs.docker.com/reference/cli/dockerd/")[docs] and #link("https://docs.docker.com/reference/api/engine/")[API docs].
 ]
 
 #slide[
-  = X Window System
-  - Client - Server model
-  - Clients tell what to draw, inputs, etc.
-  - Server communicates with kernel to draw, or forwards events
-  - Most commonly Unix sockets are used for IPC
-  - Other options are available as extensions
+  = Docker images
+  Docker Engine uses union filesystem (AUFS, btrfs, vfs)
+
+  ```docker
+  FROM ubuntu:26.04           # Layer 0: Base (multiple layers)
+  RUN apt-get update          # Layer 1
+  RUN apt-get install -y git  # Layer 2
+  COPY ./app /opt/app         # Layer 3
+  CMD ["sleep", "10"]         # Metadata only
+  ```
+  See #link("https://specs.opencontainers.org/image-spec/manifest/")[OCI Manifest spec]
+]
+
+#slide[
+  = Docker images: layers
+  Layer is identified by SHA-256 hash of it's content.
+
+  This is useful for:
+  - Cache
+  - Deduplication
+  #figure(image("fig/docker-image-layers-cache.png", height: 50%))
+]
+
+#slide[
+  = Docker runtime: `containerd` and `runc`
+  `containerd` acts as a high-level runtime (#link("https://containerd.io/docs/2.4/")[docs])
+  - Manages images & snapshots (overlay2)
+  - Tells `runc` to start / stop containers
+  `runc` acts as a low-level runtime (#link("https://github.com/opencontainers/runc")[readme])
+  - Single binary that does the "heavy lifting"
+  - Reads OCI spec and runs container
+
+]
+
+#slide[
+  = Docker runtime: `containerd` and `runc`
+  #figure(image("fig/docker-container-runtime.png", height: 100%))
+]
+
+#slide[
+  = Inside `runc`
+  #figure(image("fig/docker-runc-sequence.png"))
+]
+
+#slide[
+  = Container isolation: Linux namespaces
+  Linux uses namespaces for scoping.
+  Docker typically uses 7 different namespaces:
+  1. PID - Process isolation (cannot interfere with host processes)
+  2. NET - Network isolation (separate NIC, own loopback, interfaces)
+  3. MNT - Own filesystem, but host mounts are visible
+  4. UTS - Hostname & domain name
+  5. IPC - Isolates `/dev/shm` (shared memory, semaphores, msg queues)
+  6. USER - UID & GID
+  7. CGROUP - Only sees its own resources
+]
+
+#slide[
+  = Container isolation: Linux namespaces
+
+  Try `sudo unshare --user --map-root-user /bin/bash` and then run `whoami` & `id`.
+
   #note[
-    Client and server can be confusing as server may be on you laptop (drawing graphics) while the client may be "on server" telling what to draw.
+    There are more namespaces, so you can do more isolation if you wish.
   ]
 ]
 
 #slide[
-  #figure(
-    image("fig/x-architecture.webp")
-  )
-]
+  = Resource control: cgroups
 
-#new-section[
-  Wayland
-]
+  Docker uses cgroups v2.
 
-#slide[
-  Wayland is a communication protocol that specifies the communication between a display server and its clients, as well as a C library implementation of that protocol.
-
-  #note[
-    The C library is only for protocol (messages)
-  ]
-]
-
-#slide[
-  = Wayland
-  - Throws away Xserver component - now compositor is the server
-  - Rendering is done in the app (render to buffer and tell the compositor to use that)
-
-  See wire format #link("https://wayland.freedesktop.org/docs/html/ch04.html#sect-Protocol-Wire-Format")[here].
-
-  #note[
-    DRI2 under X: direct rendering achieves the same rendering for X
-  ]
+  ```sh
+  # Strat process
+  yes > /dev/null
+  
+  # Configure cgroup
+  ls /sys/fs/cgroup
+  sudo mkdir /sys/fs/cgroup/demo # Create new cgroup
+  sudoedit /sys/fs/cgroup/demo/cgroup.procs # Add PID
+  sudoedit /sys/fs/cgroup/demo/cpu.max # Set max CPU
+  ```
 ]
 
 #slide[
-  #figure(
-    image("fig/wayland-architecture.webp")
-  )
+  = Storage driver: overlay2
+  Images are read-only, but containers also need to write files.
+
+  Solution: Add extra layer on top that is writeable.
+
+  Use "copy on write" for efficiency: Nothing is copied until you write/delete, then file is copied to writable layer and update is made.
+  - Optimal for disk size
+  - Fast startup
+  - Image can still be shared
 ]
 
 #slide[
-  Good guide to wayland https://wayland.freedesktop.org/
+  = Storage driver: overlay2
+  ```sh
+  # Simplified version of what Docker does behind the scenes
+mount -t overlay overlay \
+  -o lowerdir=/var/lib/docker/overlay2/l/LAYER1:/var/lib/docker/overlay2/l/LAYER2 \
+  -o upperdir=/var/lib/docker/overlay2/abc123/diff \
+  -o workdir=/var/lib/docker/overlay2/abc123/work \
+  /var/lib/docker/overlay2/abc123/merged
+  ```
 ]
 
 #slide[
-  #figure(
-    image("fig/wayland-lies.webp")
-  )
+  = Networking: how to interact with the world
+  Docker uses 4 components to set up networking:
+  1. `veth` pairs - Virtual cables connecting the container to the host
+  2. `docker0` bridge - A virtual network switch that connects all containers
+  3. `iptables DNAT` - Rewrites destination addresses for incoming packets
+  3. `iptables SNAT` - Rewrites source addresses for outgoing packets 
 ]
 
 #slide[
-  = Mess with GPU drivers
-  Two competing protocols:
-  - GBM for Mesa (Intel/AMD)
-  - EGL for Nvidia
-]
-
-#new-section[Related topics]
-
-#slide[
-  = Clipboard
-  Wiki: https://en.wikipedia.org/wiki/Clipboard_(computing)
-
-  Wayland protocol: https://wayland.freedesktop.org/docs/html/ch04.html#sect-Protocol-data-sharing
-
-  Some options: https://wiki.archlinux.org/title/Clipboard
-
-  On PRIMARY selection: https://wiki.gnome.org/Initiatives/Wayland/PrimarySelection
-
-  Snooping: https://straysheep.dev/blog/2025/06/04/material-clipboard-flow-clipboard-snooping-x11-and-wayland/
+  #figure(image("fig/docker-networking-flow.png"))
 ]
 
 #slide[
-  = Screenshot
-  Protocol: https://wayland.app/protocols/wlr-layer-shell-unstable-v1
+  = Networking: how to interact with the world
+  ```sh
+  ip -c a
+  sudo iptables-save
+  
+  docker run -p 8080:80 nginx
+
+  ip -c a
+  sudo iptables-save
+  ```
 ]
