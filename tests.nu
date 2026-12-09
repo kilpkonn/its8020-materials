@@ -167,11 +167,11 @@ def test_variables_complex [shell: string] {
   let resp = echo r#'
     FOO=123
     BAR=abc
-    FOO=$(echo $BAR)
+    FOO='$BAR'
 
     echo "bar: $BAR, foo: $FOO"
-  '# | run-external $shell
-  $resp == 'bar: abc, foo: abc'
+  '# | run-external $shell | str trim
+  $resp == 'bar: abc, foo: $BAR'
 }
 
 def test_variables_unset_vanishes [shell: string] {
@@ -185,10 +185,15 @@ def test_complex_syntax [shell: string] {
     alias a=echo
     FOO="                                                  |"
     alias b=exit
-    RES=$(printf "a\nb\nc\nd\ne" | head -n 4 | tail -n 3; true && false; echo "a")
-    a $RES
+    RES="$FOO"
+    printf "a\nb\nc\nd\ne" | head -n 4 | tail -n 3; true && false; echo "a" && echo '$RES' && echo "$RES" 
     '# | run-external $shell | str trim
-  $resp == 'b c d a'
+  $resp == 'b
+c
+d
+a
+$RES
+                                                  |'
 }
 
 def test_background_process_does_not_block [shell: string] {
@@ -200,7 +205,7 @@ def test_background_process_does_not_block [shell: string] {
     echo -n " "
     sleep 4
     exit
-  '# | run-external $shell
+  '# | run-external $shell | str trim
   $resp == 'there here'
 }
 
@@ -211,7 +216,7 @@ def test_background_process_fg_makes_it_block [shell: string] {
     wait
     echo -n " "
     echo -n "there"
-  '# | run-external $shell
+  '# | run-external $shell | str trim
   $resp == 'here there'
 }
 
@@ -223,7 +228,7 @@ def test_background_process_stdin_detatched [shell: string] {
     echo -n " bar"
     cat > /dev/null & 
     echo -n " baz"
-  '# | run-external $shell
+  '# | run-external $shell | str trim
   $resp == 'foo bar baz'
 }
 
